@@ -183,6 +183,27 @@ def test_live_daily_cycle_report_does_not_infer_missing_days():
     assert report["last_observed_date_et"] == "2026-11-25"
 
 
+def test_live_daily_cycle_report_exposes_candidate_rejections():
+    report = dashboard_data.build_live_daily_cycle_report(
+        {"daily_cycle_reports": {"2026-11-25": {
+            "total_cycles": 2,
+            "counts": {"no_qualifying_setup": 2},
+            "candidate_scans": 2,
+            "ranked_candidates": 3,
+            "evaluated_candidates": 3,
+            "empty_ranked_scans": 1,
+            "candidate_rejection_counts": {"no_eligible_strategy_signal": 3},
+            "signal_reason_counts": {"strategy_signal_not_buy": 2},
+        }}},
+        now=datetime(2026, 11, 25, 18, 0, tzinfo=timezone.utc),
+    )
+    assert report["candidate_scans"] == 2
+    assert report["ranked_candidates"] == 3
+    assert report["empty_ranked_scans"] == 1
+    assert report["candidate_rejection_counts"] == {"no_eligible_strategy_signal": 3}
+    assert report["signal_reason_counts"] == {"strategy_signal_not_buy": 2}
+
+
 def test_live_broker_market_clock_overrides_stale_signal_state():
     payload = {
         "latest_run": {},
