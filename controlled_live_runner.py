@@ -241,6 +241,23 @@ class LiveStateStore:
         reason_counts = dict(row.get("reason_counts") or {})
         for reason in set(reasons):
             reason_counts[reason] = int(reason_counts.get(reason) or 0) + 1
+        funnel = dict(payload.get("candidate_funnel") or {})
+        candidate_scans = int(row.get("candidate_scans") or 0)
+        ranked_candidates = int(row.get("ranked_candidates") or 0)
+        evaluated_candidates = int(row.get("evaluated_candidates") or 0)
+        empty_ranked_scans = int(row.get("empty_ranked_scans") or 0)
+        candidate_rejections = dict(row.get("candidate_rejection_counts") or {})
+        signal_rejections = dict(row.get("signal_reason_counts") or {})
+        if str(payload.get("status") or "") == "no_trade" and "no_eligible_risk_checked_candidate" in reasons and funnel:
+            candidate_scans += 1
+            ranked_count = max(int(funnel.get("ranked_candidate_count") or 0), 0)
+            ranked_candidates += ranked_count
+            evaluated_candidates += max(int(funnel.get("evaluated_count") or 0), 0)
+            empty_ranked_scans += int(ranked_count == 0)
+            for reason, count in dict(funnel.get("rejection_counts") or {}).items():
+                candidate_rejections[str(reason)] = int(candidate_rejections.get(str(reason)) or 0) + max(int(count or 0), 0)
+            for reason, count in dict(funnel.get("signal_reason_counts") or {}).items():
+                signal_rejections[str(reason)] = int(signal_rejections.get(str(reason)) or 0) + max(int(count or 0), 0)
         daily[day_key] = {
             "date_et": day_key,
             "first_recorded_at": row.get("first_recorded_at") or timestamp,
@@ -248,6 +265,12 @@ class LiveStateStore:
             "total_cycles": int(row.get("total_cycles") or 0) + 1,
             "counts": counts,
             "reason_counts": reason_counts,
+            "candidate_scans": candidate_scans,
+            "ranked_candidates": ranked_candidates,
+            "evaluated_candidates": evaluated_candidates,
+            "empty_ranked_scans": empty_ranked_scans,
+            "candidate_rejection_counts": candidate_rejections,
+            "signal_reason_counts": signal_rejections,
         }
         state["daily_cycle_reports"] = dict(sorted(daily.items())[-14:])
         self._save(state)
@@ -855,6 +878,7 @@ def select_live_candidate(
             "ranked_candidate_count": len(list(scan_payload.get("ranked_candidates") or [])),
             "evaluated_count": 0,
             "rejection_counts": {},
+            "signal_reason_counts": {},
             "near_misses": [],
             "selected_symbol": "",
         }
@@ -864,6 +888,11 @@ def select_live_candidate(
         counts = dict(funnel.get("rejection_counts") or {})
         counts[reason] = int(counts.get(reason, 0)) + 1
         funnel["rejection_counts"] = counts
+        if reason == "no_eligible_strategy_signal":
+            signal_counts = dict(funnel.get("signal_reason_counts") or {})
+            for signal_reason in set(details.get("signal_reasons") or []):
+                signal_counts[signal_reason] = int(signal_counts.get(signal_reason) or 0) + 1
+            funnel["signal_reason_counts"] = signal_counts
         near_misses = list(funnel.get("near_misses") or [])
         if len(near_misses) < 20:
             near_misses.append({"symbol": symbol, "reason": reason, **details})
