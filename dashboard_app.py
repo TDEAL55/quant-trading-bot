@@ -1902,6 +1902,32 @@ def render_daily_decision_report(payload):
             + ", ".join(f"{friendly_action_reason(reason)} ({count})" for reason, count in sorted(reasons.items()))
             + ". A closed-market cycle may also record a risk reason; its primary outcome remains Market closed."
         )
+    candidate_scans = int(report.get("candidate_scans") or 0)
+    if candidate_scans:
+        st.markdown("##### Why candidate scans found no trade")
+        st.caption(
+            f"{candidate_scans} no-trade scans · {int(report.get('ranked_candidates') or 0)} ranked candidate evaluations · "
+            f"{int(report.get('empty_ranked_scans') or 0)} scans with no ranked candidates. "
+            "A symbol can be evaluated in multiple cycles; these counts are not distinct stocks or trades. "
+            "Detail starts when this report version is deployed."
+        )
+        rejection_counts = dict(report.get("candidate_rejection_counts") or {})
+        if rejection_counts:
+            st.dataframe(
+                [
+                    {"Candidate rejection": friendly_action_reason(reason), "Evaluations": int(count)}
+                    for reason, count in sorted(rejection_counts.items(), key=lambda item: (-int(item[1]), item[0]))
+                ]
+            )
+        signal_counts = dict(report.get("signal_reason_counts") or {})
+        if signal_counts:
+            st.caption("Strategy signal checks can overlap for the same candidate.")
+            st.dataframe(
+                [
+                    {"Strategy signal check": friendly_action_reason(reason), "Evaluations": int(count)}
+                    for reason, count in sorted(signal_counts.items(), key=lambda item: (-int(item[1]), item[0]))
+                ]
+            )
 
 
 def build_shadow_exit_trial_scorecard(payload: dict[str, Any]) -> dict[str, Any]:
