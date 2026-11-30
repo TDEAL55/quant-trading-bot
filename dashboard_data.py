@@ -298,6 +298,12 @@ def build_live_daily_cycle_report(
         "total_cycles": int(row.get("total_cycles") or 0),
         "counts": dict(row.get("counts") or {}),
         "reason_counts": dict(row.get("reason_counts") or {}),
+        "candidate_scans": int(row.get("candidate_scans") or 0),
+        "ranked_candidates": int(row.get("ranked_candidates") or 0),
+        "evaluated_candidates": int(row.get("evaluated_candidates") or 0),
+        "empty_ranked_scans": int(row.get("empty_ranked_scans") or 0),
+        "candidate_rejection_counts": dict(row.get("candidate_rejection_counts") or {}),
+        "signal_reason_counts": dict(row.get("signal_reason_counts") or {}),
         "recent_days": [dict(daily[key]) for key in sorted(daily)[-7:]],
     }
 
