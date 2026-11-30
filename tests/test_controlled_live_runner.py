@@ -340,6 +340,39 @@ def test_daily_cycle_report_keeps_closed_market_separate_from_risk_blocks(tmp_pa
     ) == "risk_blocked"
 
 
+def test_daily_candidate_funnel_counts_only_no_trade_scans(tmp_path):
+    store = LiveStateStore(tmp_path / "live.json")
+    reason = ["no_eligible_risk_checked_candidate"]
+    store.record_cycle_result(
+        {
+            "status": "no_trade",
+            "reasons": reason,
+            "candidate_funnel": {
+                "ranked_candidate_count": 2,
+                "evaluated_count": 2,
+                "rejection_counts": {"no_eligible_strategy_signal": 2},
+                "signal_reason_counts": {"strategy_signal_not_buy": 2, "strategy_score_below_minimum": 1},
+            },
+        },
+        recorded_at="2026-11-25T15:00:00+00:00",
+    )
+    store.record_cycle_result(
+        {"status": "no_trade", "reasons": reason, "candidate_funnel": {"ranked_candidate_count": 0, "evaluated_count": 0}},
+        recorded_at="2026-11-25T16:00:00+00:00",
+    )
+    store.record_cycle_result(
+        {"status": "blocked", "reasons": ["regular_market_closed"], "candidate_funnel": {"rejection_counts": {"position_size_below_one_share": 9}}},
+        recorded_at="2026-11-25T22:00:00+00:00",
+    )
+    report = store.load()["daily_cycle_reports"]["2026-11-25"]
+    assert report["candidate_scans"] == 2
+    assert report["ranked_candidates"] == 2
+    assert report["evaluated_candidates"] == 2
+    assert report["empty_ranked_scans"] == 1
+    assert report["candidate_rejection_counts"] == {"no_eligible_strategy_signal": 2}
+    assert report["signal_reason_counts"] == {"strategy_signal_not_buy": 2, "strategy_score_below_minimum": 1}
+
+
 def test_recent_binary_event_news_blocks_candidate_entry(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "evaluate_all_strategies", signal)
     broker = Broker()
