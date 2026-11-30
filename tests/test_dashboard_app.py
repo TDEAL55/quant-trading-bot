@@ -100,6 +100,41 @@ def test_daily_decision_rows_keep_outcomes_distinct():
     }
 
 
+def test_daily_decision_report_explains_candidate_rejections(monkeypatch):
+    class FakeStreamlit:
+        def __init__(self):
+            self.captions = []
+            self.tables = []
+
+        def markdown(self, value):
+            pass
+
+        def caption(self, value):
+            self.captions.append(value)
+
+        def dataframe(self, value):
+            self.tables.append(value)
+
+    fake = FakeStreamlit()
+    monkeypatch.setattr(dashboard_app, "st", fake)
+    dashboard_app.render_daily_decision_report({
+        "dashboard_data_profile": "live-micro-account",
+        "daily_cycle_report": {
+            "available": True,
+            "date_et": "2026-11-25",
+            "total_cycles": 2,
+            "candidate_scans": 2,
+            "ranked_candidates": 3,
+            "empty_ranked_scans": 1,
+            "candidate_rejection_counts": {"no_eligible_strategy_signal": 3},
+            "signal_reason_counts": {"strategy_signal_not_buy": 2},
+        },
+    })
+    assert any("not distinct stocks or trades" in caption for caption in fake.captions)
+    assert any("Candidate rejection" in row for table in fake.tables for row in table)
+    assert any("Strategy signal check" in row for table in fake.tables for row in table)
+
+
 def test_market_waiting_message_for_missing_values():
     assert dashboard_app.market_display_value(None, {"market_open": 0}) == "Waiting for the next market-hours update"
     assert dashboard_app.market_display_value(None, {"market_open": 1}) == "Waiting for the next market-hours update"
