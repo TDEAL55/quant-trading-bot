@@ -1871,6 +1871,7 @@ def build_daily_decision_rows(report):
         for key, label in (
             ("market_closed", "Market closed"),
             ("risk_blocked", "Risk or entry gate blocked"),
+            ("mixed_candidate_rejections", "Mixed signal and risk rejections"),
             ("no_qualifying_setup", "No qualifying setup"),
             ("order_submitted", "Order submitted"),
             ("broker_rejected", "Broker rejected order"),
@@ -1895,6 +1896,10 @@ def render_daily_decision_report(payload):
         "Counts start when this report is deployed; earlier cycles are not inferred."
     )
     st.dataframe(build_daily_decision_rows(report))
+    st.caption(
+        "Risk or entry gate blocked counts recorded before this classification update may include mixed "
+        "signal and risk rejections. Historical cycles are not reclassified without per-cycle evidence."
+    )
     reasons = dict(report.get("reason_counts") or {})
     if reasons:
         st.caption(
@@ -1917,6 +1922,20 @@ def render_daily_decision_report(payload):
                 [
                     {"Candidate rejection": friendly_action_reason(reason), "Evaluations": int(count)}
                     for reason, count in sorted(rejection_counts.items(), key=lambda item: (-int(item[1]), item[0]))
+                ]
+            )
+        correlation_causes = dict(report.get("correlation_history_causes") or {})
+        if correlation_causes:
+            labels = {
+                "missing_candidate_history": "Candidate daily history absent",
+                "missing_held_peer_history": "Held stock daily history absent",
+                "insufficient_overlapping_days": "Histories present but too few overlapping days",
+            }
+            st.caption("Correlation history diagnosis counts candidate–held-stock pairs, not trades.")
+            st.dataframe(
+                [
+                    {"Correlation history gap": labels.get(reason, reason), "Pairs": int(count)}
+                    for reason, count in sorted(correlation_causes.items())
                 ]
             )
         signal_counts = dict(report.get("signal_reason_counts") or {})
@@ -6298,3 +6317,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
