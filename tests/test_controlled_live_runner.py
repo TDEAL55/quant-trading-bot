@@ -338,6 +338,10 @@ def test_daily_cycle_report_keeps_closed_market_separate_from_risk_blocks(tmp_pa
         "no_trade", ["no_eligible_risk_checked_candidate"],
         {"rejection_counts": {"position_size_below_one_share": 1}},
     ) == "risk_blocked"
+    assert module.classify_live_cycle(
+        "no_trade", ["no_eligible_risk_checked_candidate"],
+        {"rejection_counts": {"no_eligible_strategy_signal": 12, "correlation_history_incomplete": 4}},
+    ) == "mixed_candidate_rejections"
 
 
 def test_daily_candidate_funnel_counts_only_no_trade_scans(tmp_path):
@@ -371,6 +375,24 @@ def test_daily_candidate_funnel_counts_only_no_trade_scans(tmp_path):
     assert report["empty_ranked_scans"] == 1
     assert report["candidate_rejection_counts"] == {"no_eligible_strategy_signal": 2}
     assert report["signal_reason_counts"] == {"strategy_signal_not_buy": 2, "strategy_score_below_minimum": 1}
+
+
+def test_daily_candidate_funnel_keeps_correlation_gap_causes(tmp_path):
+    store = LiveStateStore(tmp_path / "live.json")
+    store.record_cycle_result(
+        {
+            "status": "no_trade",
+            "reasons": ["no_eligible_risk_checked_candidate"],
+            "candidate_funnel": {
+                "rejection_counts": {"correlation_history_incomplete": 1},
+                "correlation_history_causes": {"missing_held_peer_history": 2},
+            },
+        },
+        recorded_at="2026-11-25T15:00:00+00:00",
+    )
+    report = store.load()["daily_cycle_reports"]["2026-11-25"]
+    assert report["correlation_history_causes"] == {"missing_held_peer_history": 2}
+    assert report["counts"]["risk_blocked"] == 1
 
 
 def test_recent_binary_event_news_blocks_candidate_entry(tmp_path, monkeypatch):
@@ -1225,3 +1247,5 @@ def test_highly_correlated_position_uses_shared_exposure_cap(tmp_path, monkeypat
     )
     assert result["status"] == "no_trade"
     assert result["reasons"] == ["no_eligible_risk_checked_candidate"]
+
+
