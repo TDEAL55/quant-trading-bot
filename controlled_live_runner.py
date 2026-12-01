@@ -99,7 +99,11 @@ def classify_live_cycle(
             "correlation_history_incomplete",
             "position_size_below_one_share",
         }
-        if any(int(rejections.get(reason) or 0) > 0 for reason in risk_rejections):
+        has_risk_rejections = any(int(rejections.get(reason) or 0) > 0 for reason in risk_rejections)
+        has_signal_rejections = int(rejections.get("no_eligible_strategy_signal") or 0) > 0
+        if has_risk_rejections and has_signal_rejections:
+            return "mixed_candidate_rejections"
+        if has_risk_rejections:
             return "risk_blocked"
         return "no_qualifying_setup"
     if normalized in {"blocked", "no_trade"}:
@@ -248,6 +252,7 @@ class LiveStateStore:
         empty_ranked_scans = int(row.get("empty_ranked_scans") or 0)
         candidate_rejections = dict(row.get("candidate_rejection_counts") or {})
         signal_rejections = dict(row.get("signal_reason_counts") or {})
+        correlation_causes = dict(row.get("correlation_history_causes") or {})
         if str(payload.get("status") or "") == "no_trade" and "no_eligible_risk_checked_candidate" in reasons and funnel:
             candidate_scans += 1
             ranked_count = max(int(funnel.get("ranked_candidate_count") or 0), 0)
@@ -258,6 +263,8 @@ class LiveStateStore:
                 candidate_rejections[str(reason)] = int(candidate_rejections.get(str(reason)) or 0) + max(int(count or 0), 0)
             for reason, count in dict(funnel.get("signal_reason_counts") or {}).items():
                 signal_rejections[str(reason)] = int(signal_rejections.get(str(reason)) or 0) + max(int(count or 0), 0)
+            for reason, count in dict(funnel.get("correlation_history_causes") or {}).items():
+                correlation_causes[str(reason)] = int(correlation_causes.get(str(reason)) or 0) + max(int(count or 0), 0)
         daily[day_key] = {
             "date_et": day_key,
             "first_recorded_at": row.get("first_recorded_at") or timestamp,
@@ -271,6 +278,7 @@ class LiveStateStore:
             "empty_ranked_scans": empty_ranked_scans,
             "candidate_rejection_counts": candidate_rejections,
             "signal_reason_counts": signal_rejections,
+            "correlation_history_causes": correlation_causes,
         }
         state["daily_cycle_reports"] = dict(sorted(daily.items())[-14:])
         self._save(state)
@@ -879,6 +887,7 @@ def select_live_candidate(
             "evaluated_count": 0,
             "rejection_counts": {},
             "signal_reason_counts": {},
+            "correlation_history_causes": {},
             "near_misses": [],
             "selected_symbol": "",
         }
@@ -893,6 +902,17 @@ def select_live_candidate(
             for signal_reason in set(details.get("signal_reasons") or []):
                 signal_counts[signal_reason] = int(signal_counts.get(signal_reason) or 0) + 1
             funnel["signal_reason_counts"] = signal_counts
+        if reason == "correlation_history_incomplete":
+            causes = dict(funnel.get("correlation_history_causes") or {})
+            for pair in list(details.get("pair_details") or []):
+                if not pair.get("candidate_history_present"):
+                    cause = "missing_candidate_history"
+                elif not pair.get("peer_history_present"):
+                    cause = "missing_held_peer_history"
+                else:
+                    cause = "insufficient_overlapping_days"
+                causes[cause] = int(causes.get(cause) or 0) + 1
+            funnel["correlation_history_causes"] = causes
         near_misses = list(funnel.get("near_misses") or [])
         if len(near_misses) < 20:
             near_misses.append({"symbol": symbol, "reason": reason, **details})
@@ -1018,6 +1038,21 @@ def select_live_candidate(
                 symbol,
                 "correlation_history_incomplete",
                 insufficient_pair_count=int(correlation.get("insufficient_pair_count") or 0),
+                pair_details=[
+                    {
+                        "peer_symbol": row.get("symbol_b"),
+                        "overlap_days": int(row.get("overlap_days") or 0),
+                        "reason": row.get("reason"),
+                        "candidate_history_present": bool(
+                            dict(scan_payload.get("price_history_by_symbol") or {}).get(symbol)
+                        ),
+                        "peer_history_present": bool(
+                            dict(scan_payload.get("price_history_by_symbol") or {}).get(row.get("symbol_b"))
+                        ),
+                    }
+                    for row in list(correlation.get("pair_details") or [])
+                    if row.get("status") == "INSUFFICIENT_DATA"
+                ],
             )
             continue
         high_peers = {
@@ -1550,3 +1585,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
