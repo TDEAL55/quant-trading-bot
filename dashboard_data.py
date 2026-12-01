@@ -304,6 +304,7 @@ def build_live_daily_cycle_report(
         "empty_ranked_scans": int(row.get("empty_ranked_scans") or 0),
         "candidate_rejection_counts": dict(row.get("candidate_rejection_counts") or {}),
         "signal_reason_counts": dict(row.get("signal_reason_counts") or {}),
+        "correlation_history_causes": dict(row.get("correlation_history_causes") or {}),
         "recent_days": [dict(daily[key]) for key in sorted(daily)[-7:]],
     }
 
@@ -1104,3 +1105,5 @@ def fetch_dashboard_payload(
         "dashboard_data_profile": payload["dashboard_data_profile"],
         "broker_sync_error": payload.get("broker_sync_error", ""),
     }
+
+
