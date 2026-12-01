@@ -87,11 +87,12 @@ def test_fraction_percent_formatting():
 
 def test_daily_decision_rows_keep_outcomes_distinct():
     rows = dashboard_app.build_daily_decision_rows(
-        {"counts": {"market_closed": 4, "risk_blocked": 2, "no_qualifying_setup": 3, "service_error": 1}}
+        {"counts": {"market_closed": 4, "risk_blocked": 2, "mixed_candidate_rejections": 5, "no_qualifying_setup": 3, "service_error": 1}}
     )
     assert {row["Outcome"]: row["Cycles"] for row in rows} == {
         "Market closed": 4,
         "Risk or entry gate blocked": 2,
+        "Mixed signal and risk rejections": 5,
         "No qualifying setup": 3,
         "Order submitted": 0,
         "Broker rejected order": 0,
@@ -1704,3 +1705,5 @@ def test_live_dashboard_header_cannot_inherit_a_paper_trial_label():
     module_text = (REPO_ROOT / "dashboard_app.py").read_text(encoding="utf-8")
     assert 'UI_BUILD_LABEL = "LIVE ACCOUNT" if LIVE_DASHBOARD_PROCESS' in module_text
     assert 'MOBILE_MODE_LABEL = "STOCKS · LIVE ACCOUNT" if LIVE_DASHBOARD_PROCESS' in module_text
+
+
